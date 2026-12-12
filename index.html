@@ -1400,6 +1400,12 @@ const LEVELS = [
   { min: 650, name: "خبير المنصات" },
   { min: 1000, name: "بطل الحاسوب 2026" }
 ];
+function getLevel(xp) {
+  const val = Number(xp) || 0;
+  let cur = LEVELS[0];
+  for (const l of LEVELS) if (val >= l.min) cur = l;
+  return cur;
+}
 
 // =========================================================================
 // 3. STATE & STORAGE
@@ -1435,8 +1441,13 @@ function loadState() {
     if (raw) state = { ...state, ...JSON.parse(raw) };
   } catch (e) {}
 }
+let __fbSyncTimer = null;
 function saveState() {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+  if (typeof window.__fbSyncUser === "function" && window.__fbUser) {
+    clearTimeout(__fbSyncTimer);
+    __fbSyncTimer = setTimeout(() => { window.__fbSyncUser(); }, 1800);
+  }
 }
 
 // =========================================================================
@@ -1876,6 +1887,83 @@ const UNIT_THEME = {
 };
 const AR_LETTERS = ["أ", "ب", "ج", "د"];
 
+const ADMIN_STORAGE_KEY = "iraq_cs_admin_unlocked_2026";
+const ADMIN_PIN = "hayder2026";
+function isAdminUnlocked() {
+  try { return localStorage.getItem(ADMIN_STORAGE_KEY) === "1"; } catch (e) { return false; }
+}
+
+function formatAdminDate(iso) {
+  if (!iso) return "الآن";
+  try {
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return "حديثاً";
+    return d.toLocaleDateString("ar-IQ", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  } catch (e) { return "حديثاً"; }
+}
+
+async function loadAdminStudentsList() {
+  const box = document.getElementById("admin-users-list");
+  const countEl = document.getElementById("admin-users-count");
+  const xpEl = document.getElementById("admin-users-xp");
+  if (!box) return;
+  box.innerHTML = `<div class="text-center py-5 text-xs font-bold text-[var(--muted)]">جاري جلب حسابات المستخدمين...</div>`;
+  if (typeof window.__fbFetchStudents !== "function") {
+    box.innerHTML = `<div class="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-xs font-bold text-amber-800 dark:text-amber-200">افتح المنصة من رابط الاستضافة لتفعيل قاعدة البيانات السحابية.</div>`;
+    return;
+  }
+  const res = await window.__fbFetchStudents();
+  if (!res.ok) {
+    box.innerHTML = `
+      <div class="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-xs space-y-1.5 text-right">
+        <div class="font-black text-amber-900 dark:text-amber-200">تحتاج إلى تفعيل Firestore Database مرة واحدة في Firebase:</div>
+        <div class="text-amber-800 dark:text-amber-300 leading-relaxed">
+          1. افتح مشروعك في Firebase &larr; <strong>قواعد البيانات والتخزين</strong> &larr; <strong>Firestore Database</strong><br>
+          2. اضغط <strong>إنشاء قاعدة بيانات (Create database)</strong> &larr; اختر <strong>البدء في وضع الاختبار (Start in test mode)</strong>.
+        </div>
+        <div class="text-[11px] opacity-80" dir="ltr">(${esc(res.code || "firestore-unavailable")})</div>
+      </div>`;
+    return;
+  }
+  const list = res.students || [];
+  if (countEl) countEl.textContent = list.length;
+  if (xpEl) xpEl.textContent = list.reduce((acc, u) => acc + (Number(u.xp) || 0), 0);
+  if (!list.length) {
+    box.innerHTML = `<div class="text-center py-5 text-xs font-bold text-[var(--muted)]">لا توجد حسابات مسجّلة بعد. أي مستخدم يسجّل دخوله بجوجل سيظهر هنا فوراً.</div>`;
+    return;
+  }
+  const totalLessons = getAllLessons().length;
+  box.innerHTML = list.map((u, idx) => {
+    const uName = u.name || "طالب";
+    const uEmail = u.email || "";
+    const avatar = u.photoURL
+      ? `<img src="${esc(u.photoURL)}" referrerpolicy="no-referrer" alt="" class="w-9 h-9 rounded-full object-cover border border-emerald-400 shrink-0">`
+      : `<div class="w-9 h-9 rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center text-xs font-black shrink-0">${esc(uName[0] || "ط")}</div>`;
+    const isMe = window.__fbUser && window.__fbUser.uid === u.uid;
+    return `
+      <div class="p-2.5 rounded-xl bg-[var(--card)] border border-[var(--line)] flex items-center gap-2.5 text-right">
+        <div class="text-[11px] font-black text-[var(--muted)] w-4 text-center shrink-0">${idx + 1}</div>
+        ${avatar}
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <span class="text-xs font-black truncate">${esc(uName)}</span>
+            ${isMe ? `<span class="px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200 text-[10px] font-black">أنت</span>` : ""}
+          </div>
+          ${uEmail ? `<div class="text-[11px] text-[var(--muted)] truncate" dir="ltr">${esc(uEmail)}</div>` : ""}
+          <div class="flex flex-wrap items-center gap-2 mt-1 text-[10px] font-bold text-[var(--muted)]">
+            <span class="text-amber-600 dark:text-amber-400 font-black">${Number(u.xp) || 0} XP</span>
+            <span>•</span>
+            <span>الدروس: ${Number(u.completedCount) || 0}/${totalLessons}</span>
+            <span>•</span>
+            <span>الأوسمة: ${Number(u.badgesCount) || 0}/${BADGES.length}</span>
+            <span>•</span>
+            <span>${esc(formatAdminDate(u.lastSeen))}</span>
+          </div>
+        </div>
+      </div>`;
+  }).join("");
+}
+
 function openProfileModal() {
   const user = window.__fbUser;
   if (!user) return;
@@ -1885,35 +1973,81 @@ function openProfileModal() {
     ? `<img src="${esc(user.photoURL)}" referrerpolicy="no-referrer" alt="" class="w-20 h-20 rounded-full object-cover border-4 border-emerald-500 shadow-lg mx-auto">`
     : `<div class="w-20 h-20 rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center text-2xl font-black mx-auto shadow-lg">${esc(fullName[0] || "ط")}</div>`;
   const lvl = getLevel(state.xp);
-  const doneCount = state.completedLessons.length;
+  const doneCount = (state.completedLessons || []).length;
+  const badgesCount = (state.unlockedBadges || []).length;
   const totalLessons = getAllLessons().length;
+  const adminOpen = isAdminUnlocked();
 
   document.getElementById("modal-title").textContent = "الملف الشخصي";
   document.getElementById("modal-body").innerHTML = `
-    <div class="text-center space-y-3 py-2">
-      ${picLg}
-      <div>
-        <div class="text-lg font-black">${esc(fullName)}</div>
-        ${email ? `<div class="text-xs text-[var(--muted)] font-semibold" dir="ltr">${esc(email)}</div>` : ""}
-      </div>
-      <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200 text-xs font-black">
-        <i data-lucide="shield-check" class="w-3.5 h-3.5"></i><span>حساب جوجل متّصل</span>
-      </div>
-      <div class="grid grid-cols-3 gap-2 pt-2">
-        <div class="p-2.5 rounded-2xl bg-[var(--bg)] border border-[var(--line)]">
-          <div class="text-[11px] text-[var(--muted)] font-bold">النقاط</div>
-          <div class="text-base font-black text-amber-500">${state.xp} XP</div>
+    <div class="space-y-4 py-1">
+      <div class="text-center space-y-2.5">
+        ${picLg}
+        <div>
+          <div class="text-lg font-black">${esc(fullName)}</div>
+          ${email ? `<div class="text-xs text-[var(--muted)] font-semibold" dir="ltr">${esc(email)}</div>` : ""}
         </div>
-        <div class="p-2.5 rounded-2xl bg-[var(--bg)] border border-[var(--line)]">
-          <div class="text-[11px] text-[var(--muted)] font-bold">الدروس</div>
-          <div class="text-base font-black text-emerald-600 dark:text-emerald-400">${doneCount}/${totalLessons}</div>
+        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200 text-xs font-black">
+          <i data-lucide="shield-check" class="w-3.5 h-3.5"></i><span>حساب جوجل متّصل</span>
         </div>
-        <div class="p-2.5 rounded-2xl bg-[var(--bg)] border border-[var(--line)]">
-          <div class="text-[11px] text-[var(--muted)] font-bold">الأوسمة</div>
-          <div class="text-base font-black text-purple-600 dark:text-purple-400">${state.badges.length}/${BADGES.length}</div>
+        <div class="grid grid-cols-3 gap-2 pt-1">
+          <div class="p-2.5 rounded-2xl bg-[var(--bg)] border border-[var(--line)]">
+            <div class="text-[11px] text-[var(--muted)] font-bold">النقاط</div>
+            <div class="text-base font-black text-amber-500">${state.xp} XP</div>
+          </div>
+          <div class="p-2.5 rounded-2xl bg-[var(--bg)] border border-[var(--line)]">
+            <div class="text-[11px] text-[var(--muted)] font-bold">الدروس</div>
+            <div class="text-base font-black text-emerald-600 dark:text-emerald-400">${doneCount}/${totalLessons}</div>
+          </div>
+          <div class="p-2.5 rounded-2xl bg-[var(--bg)] border border-[var(--line)]">
+            <div class="text-[11px] text-[var(--muted)] font-bold">الأوسمة</div>
+            <div class="text-base font-black text-purple-600 dark:text-purple-400">${badgesCount}/${BADGES.length}</div>
+          </div>
         </div>
+        <div class="text-xs font-bold text-[var(--muted)]">المستوى الحالي: <span class="text-[var(--ink)] font-black">${esc(lvl.name)}</span></div>
       </div>
-      <div class="text-xs font-bold text-[var(--muted)]">المستوى الحالي: <span class="text-[var(--ink)] font-black">${esc(lvl.name)}</span></div>
+
+      <div class="pt-3 border-t border-[var(--line)]">
+        ${!adminOpen ? `
+          <div class="p-3 rounded-2xl bg-[var(--bg)] border border-[var(--line)] space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 text-xs font-black text-[var(--ink)]">
+                <i data-lucide="key-round" class="w-4 h-4 text-amber-500"></i>
+                <span>دخول خاص للأدمن</span>
+              </div>
+              <span class="text-[10px] font-bold text-[var(--muted)]">لعرض حسابات المستخدمين</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <input id="admin-pin-input" type="password" placeholder="أدخل رمز الأدمن الخاص..." class="flex-1 min-w-0 px-3 py-1.5 rounded-xl bg-[var(--card)] border border-[var(--line)] text-xs font-bold outline-none focus:border-emerald-500" dir="ltr">
+              <button id="admin-pin-submit" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shrink-0">دخول</button>
+            </div>
+          </div>
+        ` : `
+          <div class="p-3 rounded-2xl bg-[var(--bg)] border border-emerald-500/40 space-y-2.5">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <div class="flex items-center gap-1.5 text-xs font-black text-emerald-700 dark:text-emerald-300">
+                <i data-lucide="users" class="w-4 h-4"></i>
+                <span>لوحة الأدمن • حسابات المستخدمين</span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <button id="admin-refresh-btn" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-black">تحديث</button>
+                <button id="admin-lock-btn" class="px-2.5 py-1 rounded-lg bg-slate-200 dark:bg-slate-700 text-[var(--ink)] text-[11px] font-black">قفل</button>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2 text-center">
+              <div class="p-2 rounded-xl bg-[var(--card)] border border-[var(--line)]">
+                <div class="text-[10px] font-bold text-[var(--muted)]">الحسابات المسجّلة</div>
+                <div id="admin-users-count" class="text-sm font-black text-emerald-600 dark:text-emerald-400">-</div>
+              </div>
+              <div class="p-2 rounded-xl bg-[var(--card)] border border-[var(--line)]">
+                <div class="text-[10px] font-bold text-[var(--muted)]">مجموع نقاط الطلبة</div>
+                <div id="admin-users-xp" class="text-sm font-black text-amber-500">-</div>
+              </div>
+            </div>
+            <div id="admin-users-list" class="space-y-2 max-h-60 overflow-y-auto pr-0.5"></div>
+          </div>
+        `}
+      </div>
     </div>
   `;
   const act = document.getElementById("modal-actions");
@@ -1921,10 +2055,41 @@ function openProfileModal() {
   const ov = document.getElementById("modal-overlay");
   ov.classList.remove("hidden"); ov.classList.add("flex");
   if (typeof lucide !== "undefined") lucide.createIcons();
+
   document.getElementById("modal-signout-btn").onclick = () => {
     ov.classList.add("hidden");
     if (window.__fbSignOut) window.__fbSignOut();
   };
+
+  if (!adminOpen) {
+    const pinInput = document.getElementById("admin-pin-input");
+    const pinBtn = document.getElementById("admin-pin-submit");
+    const tryUnlock = () => {
+      const val = (pinInput && pinInput.value || "").trim();
+      if (val === ADMIN_PIN) {
+        try { localStorage.setItem(ADMIN_STORAGE_KEY, "1"); } catch (e) {}
+        showToast("تم تفعيل وضع الأدمن بنجاح", "success");
+        openProfileModal();
+      } else {
+        showToast("رمز الأدمن غير صحيح", "info");
+      }
+    };
+    if (pinBtn) pinBtn.onclick = tryUnlock;
+    if (pinInput) pinInput.onkeydown = (e) => { if (e.key === "Enter") tryUnlock(); };
+  } else {
+    const rBtn = document.getElementById("admin-refresh-btn");
+    const lBtn = document.getElementById("admin-lock-btn");
+    if (rBtn) rBtn.onclick = () => loadAdminStudentsList();
+    if (lBtn) lBtn.onclick = () => {
+      try { localStorage.removeItem(ADMIN_STORAGE_KEY); } catch (e) {}
+      openProfileModal();
+    };
+    if (typeof window.__fbSyncUser === "function") {
+      window.__fbSyncUser().finally(() => loadAdminStudentsList());
+    } else {
+      loadAdminStudentsList();
+    }
+  }
 }
 
 function renderAuthBox() {
@@ -3568,6 +3733,7 @@ renderAll();
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
   import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+  import { getFirestore, doc, setDoc, getDocs, collection, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
   const firebaseConfig = {
     apiKey: "AIzaSyAsrEtrNEfkiVexUj93OR-ltkKoOzJTqYo",
@@ -3582,16 +3748,54 @@ renderAll();
   try {
     const app = initializeApp(firebaseConfig);
     const auth = getAuth(app);
+    const db = getFirestore(app);
     auth.useDeviceLanguage();
     const provider = new GoogleAuthProvider();
+
+    window.__fbSyncUser = async () => {
+      const user = auth.currentUser;
+      if (!user) return;
+      try {
+        const s = typeof state !== "undefined" ? state : {};
+        const xp = Number(s.xp) || 0;
+        const lvlName = typeof getLevel === "function" ? getLevel(xp).name : "";
+        await setDoc(doc(db, "students", user.uid), {
+          uid: user.uid,
+          name: user.displayName || s.studentName || "طالب",
+          email: user.email || "",
+          photoURL: user.photoURL || "",
+          xp,
+          levelName: lvlName,
+          completedCount: Array.isArray(s.completedLessons) ? s.completedLessons.length : 0,
+          badgesCount: Array.isArray(s.unlockedBadges) ? s.unlockedBadges.length : 0,
+          lastSeen: new Date().toISOString(),
+          updatedAt: serverTimestamp()
+        }, { merge: true });
+      } catch (_) {}
+    };
+
+    window.__fbFetchStudents = async () => {
+      try {
+        const snap = await getDocs(collection(db, "students"));
+        const students = [];
+        snap.forEach((d) => students.push(d.data()));
+        students.sort((a, b) => (Number(b.xp) || 0) - (Number(a.xp) || 0) || String(b.lastSeen || "").localeCompare(String(a.lastSeen || "")));
+        return { ok: true, students };
+      } catch (err) {
+        return { ok: false, code: err && err.code ? err.code : "unknown", message: err && err.message ? err.message : "" };
+      }
+    };
 
     getRedirectResult(auth).then((res) => { if (res && res.user && typeof showToast === "function") showToast("نجح تسجيل الدخول", "success"); }).catch(() => {});
 
     onAuthStateChanged(auth, (user) => {
       window.__fbUser = user || null;
-      if (user && user.displayName && typeof state !== "undefined" && !state.studentName) {
-        state.studentName = user.displayName;
-        if (typeof saveState === "function") saveState();
+      if (user) {
+        if (user.displayName && typeof state !== "undefined" && !state.studentName) {
+          state.studentName = user.displayName;
+          if (typeof saveState === "function") saveState();
+        }
+        window.__fbSyncUser();
       }
       if (typeof renderAuthBox === "function") renderAuthBox();
     });
