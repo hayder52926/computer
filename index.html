@@ -11,6 +11,7 @@
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap');
     :root {
+      color-scheme: light;
       --bg: #f5f7fb;
       --card: #ffffff;
       --ink: #131c2e;
@@ -20,6 +21,7 @@
       --teal-d: #065f52;
     }
     html.dark {
+      color-scheme: dark;
       --bg: #070d18;
       --card: #111c30;
       --ink: #f1f5f9;
@@ -55,6 +57,10 @@
     /* Night Accent: Deep Midnight Indigo-Jade (Calm & Eye-Friendly) */
     html.dark #app-taskbar {
       background: linear-gradient(175deg, #0c1b2e 0%, #081322 65%, #050c17 100%) !important;
+      border-color: rgba(56, 189, 248, 0.16) !important;
+    }
+    html.dark #top-nav-row {
+      background-color: rgba(8, 19, 34, 0.94) !important;
       border-color: rgba(56, 189, 248, 0.16) !important;
     }
     html.dark .hero-banner {
@@ -367,7 +373,7 @@
     <main id="main-content" class="flex-1 p-4 sm:p-6 lg:p-8 max-w-6xl w-full mx-auto"></main>
 
     <footer class="text-center text-xs text-[var(--muted)] font-semibold py-4 px-4 border-t border-[var(--line)] no-print">
-      منصة الحاسوب التفاعلية • إعداد الطالب حيدر علي
+      منصة الحاسوب التفاعلية • إعداد الطالب حيدر علي • الإصدار 1.0
     </footer>
   </div>
 
@@ -1594,9 +1600,16 @@ function updateHeader() {
   const r = 18, c = 2 * Math.PI * r;
   document.getElementById("side-ring").innerHTML = `<svg viewBox="0 0 48 48" class="w-7 h-7 -rotate-90"><circle cx="24" cy="24" r="${r}" stroke="rgba(255,255,255,0.22)" stroke-width="6" fill="none"/><circle cx="24" cy="24" r="${r}" stroke="#fbbf24" stroke-width="6" fill="none" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - pct / 100)}"/></svg>`;
 
-  document.getElementById("sound-icon").setAttribute("data-lucide", state.soundEnabled ? "volume-2" : "volume-x");
-  const di = document.getElementById("dark-icon");
-  if (di) di.setAttribute("data-lucide", state.dark ? "sun" : "moon");
+  const sBtn = document.getElementById("sound-btn");
+  if (sBtn) {
+    sBtn.innerHTML = `<i id="sound-icon" data-lucide="${state.soundEnabled ? "volume-2" : "volume-x"}" class="w-4 h-4 ${state.soundEnabled ? "text-emerald-300" : "text-rose-300"}"></i>`;
+    sBtn.title = state.soundEnabled ? "كتم الصوت" : "تفعيل الصوت";
+  }
+  const dBtn = document.getElementById("dark-btn");
+  if (dBtn) {
+    dBtn.innerHTML = `<i id="dark-icon" data-lucide="${state.dark ? "sun" : "moon"}" class="w-4 h-4 text-amber-300"></i>`;
+    dBtn.title = state.dark ? "تفعيل الوضع الصباحي" : "تفعيل الوضع الليلي";
+  }
   document.documentElement.classList.toggle("dark", !!state.dark);
   if (window.lucide) lucide.createIcons();
 }
@@ -1887,12 +1900,6 @@ const UNIT_THEME = {
 };
 const AR_LETTERS = ["أ", "ب", "ج", "د"];
 
-const ADMIN_STORAGE_KEY = "iraq_cs_admin_unlocked_2026";
-const ADMIN_PIN = "hayder2026";
-function isAdminUnlocked() {
-  try { return localStorage.getItem(ADMIN_STORAGE_KEY) === "1"; } catch (e) { return false; }
-}
-
 function formatAdminDate(iso) {
   if (!iso) return "الآن";
   try {
@@ -1976,7 +1983,6 @@ function openProfileModal() {
   const doneCount = (state.completedLessons || []).length;
   const badgesCount = (state.unlockedBadges || []).length;
   const totalLessons = getAllLessons().length;
-  const adminOpen = isAdminUnlocked();
 
   document.getElementById("modal-title").textContent = "الملف الشخصي";
   document.getElementById("modal-body").innerHTML = `
@@ -2008,45 +2014,26 @@ function openProfileModal() {
       </div>
 
       <div class="pt-3 border-t border-[var(--line)]">
-        ${!adminOpen ? `
-          <div class="p-3 rounded-2xl bg-[var(--bg)] border border-[var(--line)] space-y-2">
-            <div class="flex items-center justify-between gap-2">
-              <div class="flex items-center gap-1.5 text-xs font-black text-[var(--ink)]">
-                <i data-lucide="key-round" class="w-4 h-4 text-amber-500"></i>
-                <span>دخول خاص للأدمن</span>
-              </div>
-              <span class="text-[10px] font-bold text-[var(--muted)]">لعرض حسابات المستخدمين</span>
+        <div class="p-3 rounded-2xl bg-[var(--bg)] border border-emerald-500/40 space-y-2.5">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-1.5 text-xs font-black text-emerald-700 dark:text-emerald-300">
+              <i data-lucide="users" class="w-4 h-4"></i>
+              <span>حسابات المستخدمين المسجّلين</span>
             </div>
-            <div class="flex items-center gap-2">
-              <input id="admin-pin-input" type="password" placeholder="أدخل رمز الأدمن الخاص..." class="flex-1 min-w-0 px-3 py-1.5 rounded-xl bg-[var(--card)] border border-[var(--line)] text-xs font-bold outline-none focus:border-emerald-500" dir="ltr">
-              <button id="admin-pin-submit" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shrink-0">دخول</button>
+            <button id="admin-refresh-btn" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-black">تحديث</button>
+          </div>
+          <div class="grid grid-cols-2 gap-2 text-center">
+            <div class="p-2 rounded-xl bg-[var(--card)] border border-[var(--line)]">
+              <div class="text-[10px] font-bold text-[var(--muted)]">الحسابات المسجّلة</div>
+              <div id="admin-users-count" class="text-sm font-black text-emerald-600 dark:text-emerald-400">-</div>
+            </div>
+            <div class="p-2 rounded-xl bg-[var(--card)] border border-[var(--line)]">
+              <div class="text-[10px] font-bold text-[var(--muted)]">مجموع نقاط الطلبة</div>
+              <div id="admin-users-xp" class="text-sm font-black text-amber-500">-</div>
             </div>
           </div>
-        ` : `
-          <div class="p-3 rounded-2xl bg-[var(--bg)] border border-emerald-500/40 space-y-2.5">
-            <div class="flex items-center justify-between gap-2 flex-wrap">
-              <div class="flex items-center gap-1.5 text-xs font-black text-emerald-700 dark:text-emerald-300">
-                <i data-lucide="users" class="w-4 h-4"></i>
-                <span>لوحة الأدمن • حسابات المستخدمين</span>
-              </div>
-              <div class="flex items-center gap-1.5">
-                <button id="admin-refresh-btn" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-black">تحديث</button>
-                <button id="admin-lock-btn" class="px-2.5 py-1 rounded-lg bg-slate-200 dark:bg-slate-700 text-[var(--ink)] text-[11px] font-black">قفل</button>
-              </div>
-            </div>
-            <div class="grid grid-cols-2 gap-2 text-center">
-              <div class="p-2 rounded-xl bg-[var(--card)] border border-[var(--line)]">
-                <div class="text-[10px] font-bold text-[var(--muted)]">الحسابات المسجّلة</div>
-                <div id="admin-users-count" class="text-sm font-black text-emerald-600 dark:text-emerald-400">-</div>
-              </div>
-              <div class="p-2 rounded-xl bg-[var(--card)] border border-[var(--line)]">
-                <div class="text-[10px] font-bold text-[var(--muted)]">مجموع نقاط الطلبة</div>
-                <div id="admin-users-xp" class="text-sm font-black text-amber-500">-</div>
-              </div>
-            </div>
-            <div id="admin-users-list" class="space-y-2 max-h-60 overflow-y-auto pr-0.5"></div>
-          </div>
-        `}
+          <div id="admin-users-list" class="space-y-2 max-h-60 overflow-y-auto pr-0.5"></div>
+        </div>
       </div>
     </div>
   `;
@@ -2061,34 +2048,12 @@ function openProfileModal() {
     if (window.__fbSignOut) window.__fbSignOut();
   };
 
-  if (!adminOpen) {
-    const pinInput = document.getElementById("admin-pin-input");
-    const pinBtn = document.getElementById("admin-pin-submit");
-    const tryUnlock = () => {
-      const val = (pinInput && pinInput.value || "").trim();
-      if (val === ADMIN_PIN) {
-        try { localStorage.setItem(ADMIN_STORAGE_KEY, "1"); } catch (e) {}
-        showToast("تم تفعيل وضع الأدمن بنجاح", "success");
-        openProfileModal();
-      } else {
-        showToast("رمز الأدمن غير صحيح", "info");
-      }
-    };
-    if (pinBtn) pinBtn.onclick = tryUnlock;
-    if (pinInput) pinInput.onkeydown = (e) => { if (e.key === "Enter") tryUnlock(); };
+  const rBtn = document.getElementById("admin-refresh-btn");
+  if (rBtn) rBtn.onclick = () => loadAdminStudentsList();
+  if (typeof window.__fbSyncUser === "function") {
+    window.__fbSyncUser().finally(() => loadAdminStudentsList());
   } else {
-    const rBtn = document.getElementById("admin-refresh-btn");
-    const lBtn = document.getElementById("admin-lock-btn");
-    if (rBtn) rBtn.onclick = () => loadAdminStudentsList();
-    if (lBtn) lBtn.onclick = () => {
-      try { localStorage.removeItem(ADMIN_STORAGE_KEY); } catch (e) {}
-      openProfileModal();
-    };
-    if (typeof window.__fbSyncUser === "function") {
-      window.__fbSyncUser().finally(() => loadAdminStudentsList());
-    } else {
-      loadAdminStudentsList();
-    }
+    loadAdminStudentsList();
   }
 }
 
@@ -2915,65 +2880,103 @@ function renderLabsPage(main) {
 // 9. QUIZ HUB & ENGINE
 // =========================================================================
 let activeQuiz = null;
+const __lastFirstQuestion = {};
+
+function shuffleArray(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function shuffleQuestionOptions(q) {
+  if (!q || (q.type && q.type !== "mcq") || !Array.isArray(q.opts) || q.opts.length < 3 || typeof q.ans !== "number") {
+    return q;
+  }
+  const hasPosDependent = q.opts.some(o => /جميع ما سبق|كل ما سبق|لا شيء مما سبق|أ وب|أ و ب|معاً/.test(String(o)));
+  if (hasPosDependent) return q;
+  const tagged = q.opts.map((opt, i) => ({ opt, isCorrect: i === q.ans }));
+  const shuffled = shuffleArray(tagged);
+  return {
+    ...q,
+    opts: shuffled.map(x => x.opt),
+    ans: shuffled.findIndex(x => x.isCorrect)
+  };
+}
+
+function prepareRandomQuestions(list, quizId, limit = 0) {
+  let a = shuffleArray(list || []);
+  if (a.length > 1 && quizId && __lastFirstQuestion[quizId] && a[0].q === __lastFirstQuestion[quizId]) {
+    const swapIdx = 1 + Math.floor(Math.random() * (a.length - 1));
+    [a[0], a[swapIdx]] = [a[swapIdx], a[0]];
+  }
+  if (limit > 0 && a.length > limit) a = a.slice(0, limit);
+  if (a.length && quizId) __lastFirstQuestion[quizId] = a[0].q;
+  return a.map(shuffleQuestionOptions);
+}
 
 function startLessonQuiz(lid, title) {
   const qs = QUIZZES[lid] || [];
   if (!qs.length) return;
-  activeQuiz = { id: lid, title: `اختبار: ${title}`, questions: [...qs].sort(() => Math.random() - 0.5), idx: 0, score: 0, answered: false, sel: null };
+  activeQuiz = { id: lid, title: `اختبار: ${title}`, questions: prepareRandomQuestions(qs, lid), idx: 0, score: 0, answered: false, sel: null, restart: () => startLessonQuiz(lid, title) };
   state.view = "quiz_active"; renderAll();
 }
 function startChapterQuiz(cid, title) {
   let qs = [];
   CURRICULUM.forEach(u => u.chapters.forEach(c => { if (c.id === cid) c.lessons.forEach(l => qs = qs.concat(QUIZZES[l.id] || [])); }));
-  activeQuiz = { id: cid, title: `اختبار ${title}`, questions: qs.sort(() => Math.random() - 0.5), idx: 0, score: 0, answered: false, sel: null };
+  activeQuiz = { id: cid, title: `اختبار ${title}`, questions: prepareRandomQuestions(qs, cid), idx: 0, score: 0, answered: false, sel: null, restart: () => startChapterQuiz(cid, title) };
   state.view = "quiz_active"; renderAll();
 }
 function startUnitQuiz(uid) {
   const u = CURRICULUM.find(x => x.id === uid);
   let qs = []; u.chapters.forEach(c => c.lessons.forEach(l => qs = qs.concat(QUIZZES[l.id] || [])));
-  activeQuiz = { id: uid, title: `الاختبار الشامل: ${u.title}`, questions: qs.sort(() => Math.random() - 0.5).slice(0, 20), idx: 0, score: 0, answered: false, sel: null };
+  activeQuiz = { id: uid, title: `الاختبار الشامل: ${u.title}`, questions: prepareRandomQuestions(qs, uid, 20), idx: 0, score: 0, answered: false, sel: null, restart: () => startUnitQuiz(uid) };
   state.view = "quiz_active"; renderAll();
 }
 function startFullBookQuiz() {
   const pool = dedupeQuestions([...getAllQuestions(), ...ESSAY_QUESTIONS, ...ENUM_QUESTIONS]);
-  const qs = pool.sort(() => Math.random() - 0.5);
-  activeQuiz = { id: "full_book", title: `الاختبار الشامل (كل أسئلة الكتاب • ${qs.length} سؤالاً)`, questions: qs, idx: 0, score: 0, answered: false, sel: null };
+  const qs = prepareRandomQuestions(pool, "full_book");
+  activeQuiz = { id: "full_book", title: `الاختبار الشامل (كل أسئلة الكتاب • ${qs.length} سؤالاً)`, questions: qs, idx: 0, score: 0, answered: false, sel: null, restart: startFullBookQuiz };
   state.view = "quiz_active"; renderAll();
 }
 function startFinalQuiz() {
-  const pool = dedupeQuestions([...getAllQuestions(), ...ESSAY_QUESTIONS.slice(0, 6), ...ENUM_QUESTIONS.slice(0, 4)]);
-  const qs = pool.sort(() => Math.random() - 0.5).slice(0, 30);
-  activeQuiz = { id: "final", title: "الامتحان النهائي الشامل (30 سؤالاً)", questions: qs, idx: 0, score: 0, answered: false, sel: null };
+  const randEssays = shuffleArray(ESSAY_QUESTIONS).slice(0, 6);
+  const randEnums = shuffleArray(ENUM_QUESTIONS).slice(0, 4);
+  const pool = dedupeQuestions([...getAllQuestions(), ...randEssays, ...randEnums]);
+  const qs = prepareRandomQuestions(pool, "final", 30);
+  activeQuiz = { id: "final", title: "الامتحان النهائي الشامل (30 سؤالاً)", questions: qs, idx: 0, score: 0, answered: false, sel: null, restart: startFinalQuiz };
   state.view = "quiz_active"; renderAll();
 }
 function startMidtermQuiz() {
   let qs = [];
   CURRICULUM.slice(0, 2).forEach(u => u.chapters.forEach(c => c.lessons.forEach(l => qs = qs.concat(QUIZZES[l.id] || []))));
-  const u12Essays = ESSAY_QUESTIONS.filter(q => q.unit === "الوحدة 1" || q.unit === "الوحدة 2").slice(0, 4);
+  const u12Essays = shuffleArray(ESSAY_QUESTIONS.filter(q => q.unit === "الوحدة 1" || q.unit === "الوحدة 2")).slice(0, 4);
   qs = dedupeQuestions(qs.concat(u12Essays));
-  activeQuiz = { id: "midterm", title: "نموذج امتحان نصف السنة (الوحدتان 1 و 2)", questions: qs.sort(() => Math.random() - 0.5).slice(0, 20), idx: 0, score: 0, answered: false, sel: null };
+  activeQuiz = { id: "midterm", title: "نموذج امتحان نصف السنة (الوحدتان 1 و 2)", questions: prepareRandomQuestions(qs, "midterm", 20), idx: 0, score: 0, answered: false, sel: null, restart: startMidtermQuiz };
   state.view = "quiz_active"; renderAll();
 }
 function getFillQuestions() {
   return getAllQuestions().filter(q => q.type === "fill");
 }
 function startFillQuiz() {
-  const qs = getFillQuestions().sort(() => Math.random() - 0.5);
-  activeQuiz = { id: "fill_bank", title: `تدريب أسئلة الفراغات (${qs.length} سؤالاً)`, questions: qs, idx: 0, score: 0, answered: false, sel: null };
+  const qs = prepareRandomQuestions(getFillQuestions(), "fill_bank");
+  activeQuiz = { id: "fill_bank", title: `تدريب أسئلة الفراغات (${qs.length} سؤالاً)`, questions: qs, idx: 0, score: 0, answered: false, sel: null, restart: startFillQuiz };
   state.view = "quiz_active"; renderAll();
 }
 function startEnumQuiz() {
-  activeQuiz = { id: "enum_bank", title: "تدريب أسئلة التعداد (نقاط مرقّمة)", questions: [...ENUM_QUESTIONS], idx: 0, score: 0, answered: false, sel: null };
+  activeQuiz = { id: "enum_bank", title: "تدريب أسئلة التعداد (نقاط مرقّمة)", questions: prepareRandomQuestions(ENUM_QUESTIONS, "enum_bank"), idx: 0, score: 0, answered: false, sel: null, restart: startEnumQuiz };
   state.view = "quiz_active"; renderAll();
 }
 function startEssayQuiz() {
-  activeQuiz = { id: "essay_bank", title: "اختبار الجواب النموذجي (كتابي)", questions: [...ESSAY_QUESTIONS].sort(() => Math.random() - 0.5), idx: 0, score: 0, answered: false, sel: null };
+  activeQuiz = { id: "essay_bank", title: "اختبار الجواب النموذجي (كتابي)", questions: prepareRandomQuestions(ESSAY_QUESTIONS, "essay_bank"), idx: 0, score: 0, answered: false, sel: null, restart: startEssayQuiz };
   state.view = "quiz_active"; renderAll();
 }
 function startCustomQuiz() {
   const qs = state.customQuestions || [];
   if (!qs.length) return;
-  activeQuiz = { id: "custom_bank", title: "اختبار نماذج أسئلتي الخاصة", questions: [...qs].sort(() => Math.random() - 0.5), idx: 0, score: 0, answered: false, sel: null };
+  activeQuiz = { id: "custom_bank", title: "اختبار نماذج أسئلتي الخاصة", questions: prepareRandomQuestions(qs, "custom_bank"), idx: 0, score: 0, answered: false, sel: null, restart: startCustomQuiz };
   state.view = "quiz_active"; renderAll();
 }
 
@@ -3250,10 +3253,13 @@ function renderActiveQuiz(main) {
           <div class="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700"><div class="text-xs text-amber-800 dark:text-amber-200">المكافأة</div><div class="text-2xl font-black text-amber-600 dark:text-amber-400">+${xp}</div></div>
         </div>
         <div class="flex flex-wrap justify-center gap-3">
+          ${activeQuiz.restart ? `<button id="q-new-rand" class="keycap px-5 py-2.5 rounded-xl bg-amber-500 text-slate-950 text-sm font-black">اختبار جديد (أسئلة عشوائية)</button>` : ""}
           <button id="q-back" class="px-5 py-2.5 rounded-xl border-2 border-[var(--line)] text-sm font-bold">ساحة الاختبارات</button>
         </div>
       </div>
     `;
+    const newRandBtn = document.getElementById("q-new-rand");
+    if (newRandBtn && activeQuiz.restart) newRandBtn.onclick = () => activeQuiz.restart();
     document.getElementById("q-back").onclick = () => { state.view = "quizzes"; renderAll(); };
     return;
   }
@@ -3492,7 +3498,7 @@ function renderActiveQuiz(main) {
     if (rBtn) rBtn.onclick = () => { activeQuiz.orderPicked = []; renderAll(); };
     const cBtn = document.getElementById("q-ord-check");
     if (cBtn) cBtn.onclick = () => {
-      const ok = activeQuiz.orderPicked.every((s, i) => s === q.steps[i]);
+      const ok = activeQuiz.orderPicked.length === q.steps.length && activeQuiz.orderPicked.every((s, i) => s === q.steps[i]);
       finishQ(ok);
     };
   } else {
@@ -3572,7 +3578,7 @@ function renderHardReview(main) {
   `;
   const btn = document.getElementById("start-hard");
   if (btn) btn.onclick = () => {
-    activeQuiz = { id: "hard_review", title: "جلسة مراجعتي الذكية", questions: due.map(x => x.qObj), idx: 0, score: 0, answered: false, sel: null };
+    activeQuiz = { id: "hard_review", title: "جلسة مراجعتي الذكية", questions: prepareRandomQuestions(due.map(x => x.qObj), "hard_review"), idx: 0, score: 0, answered: false, sel: null };
     state.view = "quiz_active"; renderAll();
   };
 }
@@ -3707,6 +3713,9 @@ function renderCerts(main) {
   };
 }
 document.getElementById("modal-close").onclick = () => { document.getElementById("modal-overlay").classList.add("hidden"); };
+document.getElementById("modal-overlay").addEventListener("click", (e) => {
+  if (e.target.id === "modal-overlay") e.currentTarget.classList.add("hidden");
+});
 
 // INIT
 loadState();
