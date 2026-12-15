@@ -1946,12 +1946,14 @@ async function loadAdminStudentsList() {
   }
   const res = await window.__fbFetchStudents();
   if (!res.ok) {
+    const isPerm = res.code === "permission-denied";
     box.innerHTML = `
       <div class="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-xs space-y-1.5 text-right">
-        <div class="font-black text-amber-900 dark:text-amber-200">تحتاج إلى تفعيل Firestore Database مرة واحدة في Firebase:</div>
+        <div class="font-black text-amber-900 dark:text-amber-200">${isPerm ? "صلاحية القراءة مرفوضة في قواعد Firestore (Rules):" : "تحتاج إلى تفعيل Firestore Database مرة واحدة في Firebase:"}</div>
         <div class="text-amber-800 dark:text-amber-300 leading-relaxed">
-          1. افتح مشروعك في Firebase &larr; <strong>قواعد البيانات والتخزين</strong> &larr; <strong>Firestore Database</strong><br>
-          2. اضغط <strong>إنشاء قاعدة بيانات (Create database)</strong> &larr; اختر <strong>البدء في وضع الاختبار (Start in test mode)</strong>.
+          ${isPerm
+            ? "افتح مشروعك في Firebase &larr; <strong>Firestore Database</strong> &larr; تبويب <strong>القواعد (Rules)</strong> وتأكد من السماح لبريدك <strong>hayder52926@gmail.com</strong> بالقراءة ثم اضغط <strong>نشر (Publish)</strong>."
+            : "1. افتح مشروعك في Firebase &larr; <strong>قواعد البيانات والتخزين</strong> &larr; <strong>Firestore Database</strong><br>2. اضغط <strong>إنشاء قاعدة بيانات (Create database)</strong> &larr; اختر <strong>البدء في وضع الاختبار (Start in test mode)</strong>."}
         </div>
         <div class="text-[11px] opacity-80" dir="ltr">(${esc(res.code || "firestore-unavailable")})</div>
       </div>`;
@@ -3947,14 +3949,14 @@ renderAll();
     (async () => {
       try {
         if (sessionStorage.getItem("iraq_cs_visit_counted")) return;
-        sessionStorage.setItem("iraq_cs_visit_counted", "1");
         const isNewDevice = !localStorage.getItem("iraq_cs_device_counted");
-        if (isNewDevice) localStorage.setItem("iraq_cs_device_counted", "1");
         await setDoc(doc(db, "stats", "visitors"), {
           totalVisits: increment(1),
           uniqueDevices: increment(isNewDevice ? 1 : 0),
           lastVisitAt: serverTimestamp()
         }, { merge: true });
+        sessionStorage.setItem("iraq_cs_visit_counted", "1");
+        if (isNewDevice) localStorage.setItem("iraq_cs_device_counted", "1");
       } catch (_) {}
     })();
 
