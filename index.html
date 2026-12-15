@@ -328,7 +328,7 @@
           <i id="curr-chev" data-lucide="chevron-down" class="w-3.5 h-3.5 transition-transform"></i>
         </button>
         <button data-nav="quizzes" class="nav-btn shrink-0 flex items-center gap-2 px-3 py-1.5 rounded-xl transition">
-          <i data-lucide="trophy" class="w-4 h-4"></i><span>ساحة الاختبارات</span>
+          <i data-lucide="trophy" class="w-4 h-4"></i><span>ساحة الامتحانات</span>
         </button>
         <button data-nav="hard" class="nav-btn shrink-0 flex items-center gap-2 px-3 py-1.5 rounded-xl transition">
           <i data-lucide="target" class="w-4 h-4"></i><span>مراجعتي الذكية</span>
@@ -1288,7 +1288,7 @@ const ENUM_QUESTIONS = [
 const BADGES = [
   { id: "first_lesson", title: "الخطوة الأولى", desc: "أكملت أول درس من المنهج", icon: "footprints", color: "bg-emerald-100 text-emerald-700" },
   { id: "topic_pro", title: "قارئ متفاعل", desc: "أجبت على 10 أسئلة تحقق فورية بعد المواضيع", icon: "sparkles", color: "bg-sky-100 text-sky-700" },
-  { id: "quiz_star", title: "نجم الاختبارات", desc: "اجتزت 5 اختبارات بنسبة 80% فأكثر", icon: "star", color: "bg-amber-100 text-amber-700" },
+  { id: "quiz_star", title: "نجم الامتحانات", desc: "اجتزت 5 امتحانات بنسبة 80% فأكثر", icon: "star", color: "bg-amber-100 text-amber-700" },
   { id: "u1_done", title: "خبير المنصات", desc: "أكملت الوحدة الأولى كاملة", icon: "cpu", color: "bg-blue-100 text-blue-700" },
   { id: "u2_done", title: "محترف MS Word", desc: "أكملت الوحدة الثانية كاملة", icon: "file-text", color: "bg-indigo-100 text-indigo-700" },
   { id: "u3_done", title: "عبقري المنطق", desc: "أكملت الوحدة الثالثة كاملة", icon: "git-branch", color: "bg-teal-100 text-teal-700" },
@@ -2240,7 +2240,7 @@ function renderDashboard(main) {
         </div>
         <div class="bento-tile p-4 flex items-center gap-3.5 border-r-4 border-r-emerald-500">
           <div class="w-12 h-12 rounded-2xl rotate-3 bg-emerald-100 dark:bg-emerald-900/50 text-emerald-600 dark:text-emerald-300 flex items-center justify-center shrink-0"><i data-lucide="trophy" class="w-6 h-6"></i></div>
-          <div><div class="text-2xl font-black">${Object.keys(state.quizScores).length}</div><div class="text-xs text-[var(--muted)] font-bold">اختبارات منجزة</div></div>
+          <div><div class="text-2xl font-black">${Object.keys(state.quizScores).length}</div><div class="text-xs text-[var(--muted)] font-bold">امتحانات منجزة</div></div>
         </div>
         <div class="bento-tile p-4 flex items-center gap-3.5 border-r-4 border-r-purple-500">
           <div class="w-12 h-12 rounded-full bg-purple-100 dark:bg-purple-900/50 text-purple-600 dark:text-purple-300 flex items-center justify-center shrink-0"><i data-lucide="award" class="w-6 h-6"></i></div>
@@ -2276,7 +2276,7 @@ function renderDashboard(main) {
       <div class="space-y-3">
         <div class="flex items-center justify-between">
           <h3 class="text-lg font-black flex items-center gap-2"><i data-lucide="map" class="w-5 h-5 text-emerald-600"></i><span>خريطة وحدات المنهج</span></h3>
-          <button id="dash-quizzes" class="text-xs font-black text-emerald-700 dark:text-emerald-400 hover:underline flex items-center gap-1"><span>كل الاختبارات</span><i data-lucide="arrow-left" class="w-3.5 h-3.5"></i></button>
+          <button id="dash-quizzes" class="text-xs font-black text-emerald-700 dark:text-emerald-400 hover:underline flex items-center gap-1"><span>كل الامتحانات</span><i data-lucide="arrow-left" class="w-3.5 h-3.5"></i></button>
         </div>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
           ${CURRICULUM.map((u, ui) => {
@@ -3169,7 +3169,7 @@ function renderQuizzes(main) {
     <div class="space-y-6">
       <div class="rounded-3xl bg-gradient-to-l from-amber-500 via-orange-500 to-rose-500 text-white p-6 sm:p-8 shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
         <div class="space-y-1.5 max-w-2xl">
-          <h2 class="text-2xl sm:text-3xl font-black">ساحة الاختبارات والنماذج (${totalQ} سؤالاً)</h2>
+          <h2 class="text-2xl sm:text-3xl font-black">ساحة الامتحانات والنماذج (${totalQ} سؤالاً)</h2>
           <p class="text-amber-50 text-sm font-medium">اختبر نفسك في كل درس ووحدة، أو تدرب على أهم الأسئلة النموذجية وأسئلة التعداد ونماذج الامتحانات الشاملة.</p>
         </div>
         <div class="flex flex-wrap gap-2.5 shrink-0">
@@ -3437,7 +3437,7 @@ function renderActiveQuiz(main) {
         </div>
         <div class="flex flex-wrap justify-center gap-3">
           ${activeQuiz.restart ? `<button id="q-new-rand" class="keycap px-5 py-2.5 rounded-xl bg-amber-500 text-slate-950 text-sm font-black">اختبار جديد (أسئلة عشوائية)</button>` : ""}
-          <button id="q-back" class="px-5 py-2.5 rounded-xl border-2 border-[var(--line)] text-sm font-bold">ساحة الاختبارات</button>
+          <button id="q-back" class="px-5 py-2.5 rounded-xl border-2 border-[var(--line)] text-sm font-bold">ساحة الامتحانات</button>
         </div>
       </div>
     `;
@@ -3875,7 +3875,7 @@ function renderCerts(main) {
         }).join("")}
       </div>
       <div class="space-y-3">
-        <h3 class="text-lg font-black">شهادات الاختبارات المنجزة (${state.certs.length})</h3>
+        <h3 class="text-lg font-black">شهادات الامتحانات المنجزة (${state.certs.length})</h3>
         ${state.certs.length ? `<div class="grid grid-cols-1 md:grid-cols-2 gap-4">${state.certs.map(c => `<div class="diploma-frame p-6 space-y-2"><div class="flex items-center justify-between"><span class="text-xs font-black text-amber-600 dark:text-amber-400">شهادة إنجاز رسمية • ${c.date}</span><i data-lucide="award" class="w-5 h-5 text-amber-500"></i></div><div class="font-black text-lg">${esc(c.title)}</div><div class="text-sm font-extrabold text-emerald-600 dark:text-emerald-400">الدرجة المحققة: ${c.pct}%</div></div>`).join("")}</div>` : `<div class="p-6 rounded-3xl bg-[var(--card)] border border-dashed border-[var(--line)] text-sm text-[var(--muted)] font-bold text-center">اجتز أي اختبار بنسبة 50% فأكثر لتحصل على شهادة إنجاز هنا.</div>`}
       </div>
     </div>
