@@ -1441,10 +1441,25 @@ let state = {
   studyGoal: ""
 };
 
+function safePhotoUrl(url) {
+  const u = String(url || "").trim();
+  return /^https:\/\//i.test(u) ? u : "";
+}
+
 function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) state = { ...state, ...JSON.parse(raw) };
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return;
+    delete parsed.__proto__; delete parsed.constructor; delete parsed.prototype;
+    const merged = { ...state, ...parsed };
+    if (!Array.isArray(merged.completedLessons)) merged.completedLessons = [];
+    if (!Array.isArray(merged.unlockedBadges)) merged.unlockedBadges = [];
+    if (!Array.isArray(merged.customQuestions)) merged.customQuestions = [];
+    if (!Array.isArray(merged.certs)) merged.certs = [];
+    merged.xp = Math.max(0, Number(merged.xp) || 0);
+    state = merged;
   } catch (e) {}
 }
 let __fbSyncTimer = null;
@@ -1913,7 +1928,17 @@ async function loadAdminStudentsList() {
   const box = document.getElementById("admin-users-list");
   const countEl = document.getElementById("admin-users-count");
   const xpEl = document.getElementById("admin-users-xp");
+  const visitsEl = document.getElementById("admin-total-visits");
+  const uniqueEl = document.getElementById("admin-unique-visitors");
   if (!box) return;
+  if (typeof window.__fbFetchVisitStats === "function") {
+    window.__fbFetchVisitStats().then((vs) => {
+      if (vs && vs.ok) {
+        if (visitsEl) visitsEl.textContent = vs.totalVisits;
+        if (uniqueEl) uniqueEl.textContent = vs.uniqueDevices;
+      }
+    }).catch(() => {});
+  }
   box.innerHTML = `<div class="text-center py-5 text-xs font-bold text-[var(--muted)]">جاري جلب حسابات المستخدمين...</div>`;
   if (typeof window.__fbFetchStudents !== "function") {
     box.innerHTML = `<div class="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-xs font-bold text-amber-800 dark:text-amber-200">افتح المنصة من رابط الاستضافة لتفعيل قاعدة البيانات السحابية.</div>`;
@@ -1943,8 +1968,9 @@ async function loadAdminStudentsList() {
   box.innerHTML = list.map((u, idx) => {
     const uName = u.name || "طالب";
     const uEmail = u.email || "";
-    const avatar = u.photoURL
-      ? `<img src="${esc(u.photoURL)}" referrerpolicy="no-referrer" alt="" class="w-9 h-9 rounded-full object-cover border border-emerald-400 shrink-0">`
+    const safePic = safePhotoUrl(u.photoURL);
+    const avatar = safePic
+      ? `<img src="${esc(safePic)}" referrerpolicy="no-referrer" alt="" class="w-9 h-9 rounded-full object-cover border border-emerald-400 shrink-0">`
       : `<div class="w-9 h-9 rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center text-xs font-black shrink-0">${esc(uName[0] || "ط")}</div>`;
     const isMe = window.__fbUser && window.__fbUser.uid === u.uid;
     return `
@@ -1971,13 +1997,20 @@ async function loadAdminStudentsList() {
   }).join("");
 }
 
+const OWNER_ADMIN_EMAIL = "hayder52926@gmail.com";
+function isOwnerAdmin(user) {
+  return !!(user && user.emailVerified !== false && user.email && user.email.trim().toLowerCase() === OWNER_ADMIN_EMAIL);
+}
+
 function openProfileModal() {
   const user = window.__fbUser;
   if (!user) return;
   const fullName = user.displayName || "طالب مجتهد";
   const email = user.email || "";
-  const picLg = user.photoURL
-    ? `<img src="${esc(user.photoURL)}" referrerpolicy="no-referrer" alt="" class="w-20 h-20 rounded-full object-cover border-4 border-emerald-500 shadow-lg mx-auto">`
+  const isOwner = isOwnerAdmin(user);
+  const safePicLg = safePhotoUrl(user.photoURL);
+  const picLg = safePicLg
+    ? `<img src="${esc(safePicLg)}" referrerpolicy="no-referrer" alt="" class="w-20 h-20 rounded-full object-cover border-4 border-emerald-500 shadow-lg mx-auto">`
     : `<div class="w-20 h-20 rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center text-2xl font-black mx-auto shadow-lg">${esc(fullName[0] || "ط")}</div>`;
   const lvl = getLevel(state.xp);
   const doneCount = (state.completedLessons || []).length;
@@ -1993,8 +2026,8 @@ function openProfileModal() {
           <div class="text-lg font-black">${esc(fullName)}</div>
           ${email ? `<div class="text-xs text-[var(--muted)] font-semibold" dir="ltr">${esc(email)}</div>` : ""}
         </div>
-        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200 text-xs font-black">
-          <i data-lucide="shield-check" class="w-3.5 h-3.5"></i><span>حساب جوجل متّصل</span>
+        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full ${isOwner ? "bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200" : "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200"} text-xs font-black">
+          <i data-lucide="shield-check" class="w-3.5 h-3.5"></i><span>${isOwner ? "حساب المشرف الخاص متّصل" : "حساب جوجل متّصل"}</span>
         </div>
         <div class="grid grid-cols-3 gap-2 pt-1">
           <div class="p-2.5 rounded-2xl bg-[var(--bg)] border border-[var(--line)]">
@@ -2013,16 +2046,25 @@ function openProfileModal() {
         <div class="text-xs font-bold text-[var(--muted)]">المستوى الحالي: <span class="text-[var(--ink)] font-black">${esc(lvl.name)}</span></div>
       </div>
 
+      ${isOwner ? `
       <div class="pt-3 border-t border-[var(--line)]">
         <div class="p-3 rounded-2xl bg-[var(--bg)] border border-emerald-500/40 space-y-2.5">
           <div class="flex items-center justify-between gap-2 flex-wrap">
             <div class="flex items-center gap-1.5 text-xs font-black text-emerald-700 dark:text-emerald-300">
-              <i data-lucide="users" class="w-4 h-4"></i>
-              <span>حسابات المستخدمين المسجّلين</span>
+              <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+              <span>تحليلات المنصة وحسابات الطلبة</span>
             </div>
             <button id="admin-refresh-btn" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-black">تحديث</button>
           </div>
-          <div class="grid grid-cols-2 gap-2 text-center">
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+            <div class="p-2 rounded-xl bg-[var(--card)] border border-[var(--line)]">
+              <div class="text-[10px] font-bold text-[var(--muted)]">إجمالي الزيارات</div>
+              <div id="admin-total-visits" class="text-sm font-black text-sky-600 dark:text-sky-400">-</div>
+            </div>
+            <div class="p-2 rounded-xl bg-[var(--card)] border border-[var(--line)]">
+              <div class="text-[10px] font-bold text-[var(--muted)]">الزوار الفريدون</div>
+              <div id="admin-unique-visitors" class="text-sm font-black text-purple-600 dark:text-purple-400">-</div>
+            </div>
             <div class="p-2 rounded-xl bg-[var(--card)] border border-[var(--line)]">
               <div class="text-[10px] font-bold text-[var(--muted)]">الحسابات المسجّلة</div>
               <div id="admin-users-count" class="text-sm font-black text-emerald-600 dark:text-emerald-400">-</div>
@@ -2035,6 +2077,7 @@ function openProfileModal() {
           <div id="admin-users-list" class="space-y-2 max-h-60 overflow-y-auto pr-0.5"></div>
         </div>
       </div>
+      ` : ""}
     </div>
   `;
   const act = document.getElementById("modal-actions");
@@ -2048,12 +2091,14 @@ function openProfileModal() {
     if (window.__fbSignOut) window.__fbSignOut();
   };
 
-  const rBtn = document.getElementById("admin-refresh-btn");
-  if (rBtn) rBtn.onclick = () => loadAdminStudentsList();
-  if (typeof window.__fbSyncUser === "function") {
-    window.__fbSyncUser().finally(() => loadAdminStudentsList());
-  } else {
-    loadAdminStudentsList();
+  if (isOwner) {
+    const rBtn = document.getElementById("admin-refresh-btn");
+    if (rBtn) rBtn.onclick = () => loadAdminStudentsList();
+    if (typeof window.__fbSyncUser === "function") {
+      window.__fbSyncUser().finally(() => loadAdminStudentsList());
+    } else {
+      loadAdminStudentsList();
+    }
   }
 }
 
@@ -2072,7 +2117,8 @@ function renderAuthBox() {
     if (btn) btn.onclick = () => window.__fbSignIn && window.__fbSignIn();
   } else {
     const fullName = user.displayName || user.email || "طالب";
-    const pic = user.photoURL ? `<img src="${esc(user.photoURL)}" referrerpolicy="no-referrer" alt="" class="w-6 h-6 rounded-full object-cover border border-emerald-300 shadow-sm shrink-0">` : `<span class="w-6 h-6 rounded-full bg-emerald-400 text-slate-950 flex items-center justify-center text-[11px] font-black shrink-0">${esc(fullName[0] || "ط")}</span>`;
+    const safePicSm = safePhotoUrl(user.photoURL);
+    const pic = safePicSm ? `<img src="${esc(safePicSm)}" referrerpolicy="no-referrer" alt="" class="w-6 h-6 rounded-full object-cover border border-emerald-300 shadow-sm shrink-0">` : `<span class="w-6 h-6 rounded-full bg-emerald-400 text-slate-950 flex items-center justify-center text-[11px] font-black shrink-0">${esc(fullName[0] || "ط")}</span>`;
     box.innerHTML = `
       <button id="profile-btn" class="flex items-center gap-2 px-2.5 py-1 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-extrabold transition" title="عرض الملف الشخصي">
         ${pic}
@@ -2547,8 +2593,40 @@ function mountLab(el, type) {
       ["Ethernet", "منفذ الاتصال بالإنترنت السلكي بسرعة تصل إلى 1GB في الثانية.", "bg-purple-500/20 border-purple-400 text-purple-200"],
       ["PS/2", "منفذ تقليدي قديم للوحة المفاتيح والفأرة استُبدل حالياً بـ USB.", "bg-rose-500/20 border-rose-400 text-rose-200"]
     ];
-    el.innerHTML = `<div class="hardware-chassis p-6 space-y-4"><div class="flex items-center justify-between"><h3 class="font-black text-base flex items-center gap-2"><i data-lucide="plug" class="w-5 h-5 text-sky-400"></i><span>لوحة المنافذ الخلفية (I/O Backplate)</span></h3><span class="text-[11px] px-2.5 py-0.5 rounded-full bg-white/10 text-sky-300 font-bold">اضغط على أي منفذ</span></div><div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5" dir="ltr">${P.map(p => `<button class="p-btn p-3 rounded-xl border ${p[2]} text-xs font-black hover:scale-[1.03] transition" data-d="${esc(p[1])}">${p[0]}</button>`).join("")}</div><div class="p-out p-3.5 rounded-xl bg-black/40 border border-white/10 text-xs sm:text-sm font-bold text-center text-sky-100">اضغط على أي منفذ لمعرفة وظيفته الدقيقة</div></div>`;
-    el.querySelectorAll(".p-btn").forEach(b => b.onclick = () => { playTone("click"); el.querySelector(".p-out").textContent = b.dataset.d; });
+    const tasks = [
+      { ask: "تريد توصيل شاشة 4K مع نقل الصوت معاً", ans: "HDMI" },
+      { ask: "تريد توصيل كيبل إنترنت سلكي سريع (1GB/s)", ans: "Ethernet" },
+      { ask: "تريد توصيل شاشة قديمة بصورة فقط دون صوت", ans: "VGA" },
+      { ask: "تريد توصيل سماعة رأس أو مايكروفون", ans: "Audio 3.5mm" }
+    ];
+    let tIdx = -1;
+    const draw = () => {
+      const task = tIdx >= 0 ? tasks[tIdx % tasks.length] : null;
+      el.innerHTML = `<div class="hardware-chassis p-6 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="font-black text-base flex items-center gap-2"><i data-lucide="plug" class="w-5 h-5 text-sky-400"></i><span>لوحة المنافذ الخلفية (I/O Backplate)</span></h3>
+          <button id="port-chal-btn" class="px-3 py-1 rounded-full bg-amber-500/25 border border-amber-400/60 text-amber-200 text-[11px] font-black hover:bg-amber-500/40 transition">${task ? "تحدّي جديد" : "اختبر نفسك: وصّل الجهاز"}</button>
+        </div>
+        ${task ? `<div class="p-2.5 rounded-xl bg-amber-500/15 border border-amber-400/40 text-xs font-black text-amber-200 text-center">المطلوب: ${task.ask} — اضغط على المنفذ الصحيح!</div>` : ""}
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5" dir="ltr">${P.map(p => `<button class="p-btn p-3 rounded-xl border ${p[2]} text-xs font-black hover:scale-[1.03] transition" data-name="${p[0]}" data-d="${esc(p[1])}">${p[0]}</button>`).join("")}</div>
+        <div class="p-out p-3.5 rounded-xl bg-black/40 border border-white/10 text-xs sm:text-sm font-bold text-center text-sky-100">اضغط على أي منفذ لمعرفة وظيفته الدقيقة</div>
+      </div>`;
+      el.querySelector("#port-chal-btn").onclick = () => { tIdx = (tIdx + 1) % tasks.length; playTone("click"); draw(); };
+      el.querySelectorAll(".p-btn").forEach(b => b.onclick = () => {
+        const out = el.querySelector(".p-out");
+        if (task) {
+          const ok = b.dataset.name === task.ans;
+          playTone(ok ? "correct" : "wrong");
+          out.className = `p-out p-3.5 rounded-xl border text-xs sm:text-sm font-bold text-center ${ok ? "bg-emerald-500/25 border-emerald-400 text-emerald-200" : "bg-rose-500/25 border-rose-400 text-rose-200"}`;
+          out.textContent = ok ? `صحيح! ${b.dataset.name}: ${b.dataset.d}` : `ليس ${b.dataset.name} — حاول مجدداً! (${b.dataset.d})`;
+        } else {
+          playTone("click");
+          out.className = "p-out p-3.5 rounded-xl bg-black/40 border border-white/10 text-xs sm:text-sm font-bold text-center text-sky-100";
+          out.textContent = b.dataset.d;
+        }
+      });
+    };
+    draw();
   } else if (type === "cpu_decoder") {
     el.innerHTML = `<div class="hardware-chassis p-6 space-y-4"><h3 class="font-black text-base flex items-center gap-2"><i data-lucide="cpu" class="w-5 h-5 text-cyan-400"></i><span>شريحة فك شيفرة معالج Intel</span></h3><div dir="ltr" class="p-4 rounded-2xl bg-black/40 border border-cyan-500/30 flex flex-wrap justify-center gap-2">${[
       ["Intel", "الشركة المصنعة"], ["Core i7", "اسم المعالج والعلامة التجارية (مواصفات وعدد الأنوية)"], ["4", "جيل التصنيع (الرابع)"], ["770", "تسلسل المعالج من حيث العدد"], ["K", "نوع المعالج من حيث الجودة والأداء والقوة والسرعة"]
@@ -2565,11 +2643,45 @@ function mountLab(el, type) {
     const items = [["CD", 0.7, "700 MB"], ["DVD (وجه واحد)", 4.7, "4.7 GB"], ["DVD (وجهان)", 18, "18 GB"], ["Blu-ray", 25, "25 GB"], ["Flash / SD", 1000, "1 TB"], ["Hard Disk (HDD)", 5000, "> 5 TB"]];
     el.innerHTML = `<div class="bento-tile p-5 space-y-3 border-r-4 border-r-amber-500"><h3 class="font-black text-base flex items-center gap-2"><i data-lucide="hard-drive" class="w-5 h-5 text-amber-500"></i><span>مقياس سعات وحدات التخزين</span></h3><div class="space-y-2.5">${items.map(x => `<div class="flex items-center gap-3 text-xs font-bold"><span class="w-32 shrink-0">${x[0]}</span><div class="flex-1 h-3 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden"><div class="h-full bg-gradient-to-l from-amber-400 to-orange-500 rounded-full" style="width:${Math.max(5, Math.log10(x[1] + 1) / Math.log10(5001) * 100)}%"></div></div><span class="w-16 text-left font-black" dir="ltr">${x[2]}</span></div>`).join("")}</div></div>`;
   } else if (type === "word_explorer") {
-    el.innerHTML = `<div class="bento-tile p-5 space-y-3 border-r-4 border-r-indigo-500"><h3 class="font-black text-base flex items-center gap-2"><i data-lucide="keyboard" class="w-5 h-5 text-indigo-600"></i><span>لوحة اختصارات وصيغ MS Word</span></h3><div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">${[["Ctrl+S", "حفظ Save"], ["Ctrl+F", "بحث Find"], ["Ctrl+A", "تحديد الكل"], ["Alt+F4", "إغلاق البرنامج"]].map(x => `<div class="p-3 rounded-2xl bg-[var(--bg)] border border-[var(--line)] space-y-1.5"><div dir="ltr"><span class="kbd-3d">${x[0]}</span></div><div class="text-xs font-extrabold">${x[1]}</div></div>`).join("")}${[["*.docx", "Word 2010+"], ["*.doc", "Word 97-2003"], ["*.pdf / *.xps", "غير قابل للتعديل"], ["*.html / *.htm", "صفحة ويب"]].map(x => `<div class="p-3 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800"><div dir="ltr" class="font-black text-indigo-700 dark:text-indigo-300 text-xs">${x[0]}</div><div class="text-[11px] font-bold mt-1">${x[1]}</div></div>`).join("")}</div></div>`;
+    const acts = [
+      ["Ctrl+S", "حفظ Save", "تم حفظ المستند «تقرير الحاسوب.docx» بنجاح ✓"],
+      ["Ctrl+F", "بحث Find", "فتح شريط البحث: تم تمييز كلمة «الحاسوب» داخل النص 🔍"],
+      ["Ctrl+A", "تحديد الكل", "تم تحديد جميع فقرات المستند بالكامل لتغيير التنسيق!"],
+      ["Alt+F4", "إغلاق البرنامج", "تنبيه: هل تريد حفظ التغييرات قبل إغلاق MS Word؟"]
+    ];
+    el.innerHTML = `<div class="bento-tile p-5 space-y-3 border-r-4 border-r-indigo-500">
+      <div class="flex items-center justify-between gap-2"><h3 class="font-black text-base flex items-center gap-2"><i data-lucide="keyboard" class="w-5 h-5 text-indigo-600"></i><span>لوحة اختصارات وصيغ MS Word</span></h3><span class="text-[11px] font-bold text-[var(--muted)]">جرّب الضغط على أي اختصار</span></div>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">${acts.map(x => `<button data-wact="${esc(x[2])}" class="w-kbtn p-3 rounded-2xl bg-[var(--bg)] border border-[var(--line)] hover:border-indigo-500 space-y-1.5 transition"><div dir="ltr"><span class="kbd-3d">${x[0]}</span></div><div class="text-xs font-extrabold">${x[1]}</div></button>`).join("")}</div>
+      <div id="w-kout" class="p-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 text-xs font-bold text-center text-indigo-800 dark:text-indigo-200">اضغط على أي مفتاح اختصار لمشاهدة تأثيره الفوري</div>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">${[["*.docx", "Word 2010+"], ["*.doc", "Word 97-2003"], ["*.pdf / *.xps", "غير قابل للتعديل"], ["*.html / *.htm", "صفحة ويب"]].map(x => `<div class="p-2.5 rounded-xl bg-[var(--bg)] border border-[var(--line)]"><div dir="ltr" class="font-black text-indigo-700 dark:text-indigo-300 text-xs">${x[0]}</div><div class="text-[11px] font-bold mt-0.5">${x[1]}</div></div>`).join("")}</div>
+    </div>`;
+    el.querySelectorAll(".w-kbtn").forEach(b => b.onclick = () => { playTone("click"); el.querySelector("#w-kout").textContent = b.dataset.wact; });
   } else if (type === "logic_lab") {
     let A = true, B = false;
     const draw = () => {
-      el.innerHTML = `<div class="hardware-chassis p-6 space-y-4"><div class="flex flex-wrap items-center justify-between gap-2"><h3 class="font-black text-base flex items-center gap-2"><i data-lucide="cpu" class="w-5 h-5 text-emerald-400"></i><span>لوحة البوابات المنطقية (Logic Board)</span></h3><div class="flex gap-2" dir="ltr"><button id="ta" class="px-4 py-1.5 rounded-xl font-black text-xs ${A ? "bg-emerald-500 text-slate-950" : "bg-rose-500 text-white"}">A = ${A}</button><button id="tb" class="px-4 py-1.5 rounded-xl font-black text-xs ${B ? "bg-emerald-500 text-slate-950" : "bg-rose-500 text-white"}">B = ${B}</button></div></div><div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center" dir="ltr">${[["A AND B", A && B], ["A OR B", A || B], ["A XOR B", A !== B], ["NOT A", !A]].map(r => `<div class="bg-black/40 border ${r[1] ? "border-emerald-400/60" : "border-rose-500/40"} rounded-2xl p-3 space-y-1"><div class="text-xs text-slate-300 font-bold">${r[0]}</div><div class="inline-flex items-center gap-1.5 text-base font-black ${r[1] ? "text-emerald-400" : "text-rose-400"}"><span class="w-2.5 h-2.5 rounded-full ${r[1] ? "bg-emerald-400 shadow-[0_0_8px_#34d399]" : "bg-rose-500"}"></span>${r[1]}</div></div>`).join("")}</div></div>`;
+      const cA = A ? "#34d399" : "#f43f5e";
+      const cB = B ? "#34d399" : "#f43f5e";
+      const gates = [["A AND B", A && B, "كلاهما صحيح"], ["A OR B", A || B, "أحدهما صحيح"], ["A XOR B", A !== B, "مختلفان فقط"], ["NOT A", !A, "عكس A"]];
+      el.innerHTML = `<div class="hardware-chassis p-6 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="font-black text-base flex items-center gap-2"><i data-lucide="cpu" class="w-5 h-5 text-emerald-400"></i><span>لوحة البوابات المنطقية (Logic Board)</span></h3>
+          <div class="flex gap-2" dir="ltr">
+            <button id="ta" class="keycap px-4 py-1.5 rounded-xl font-black text-xs ${A ? "bg-emerald-500 text-slate-950" : "bg-rose-500 text-white"}">A = ${A}</button>
+            <button id="tb" class="keycap px-4 py-1.5 rounded-xl font-black text-xs ${B ? "bg-emerald-500 text-slate-950" : "bg-rose-500 text-white"}">B = ${B}</button>
+          </div>
+        </div>
+        <svg viewBox="0 0 360 56" class="w-full h-14 rounded-xl bg-black/40 border border-white/10" dir="ltr">
+          <line x1="25" y1="18" x2="180" y2="18" stroke="${cA}" stroke-width="3" stroke-dasharray="6 3"/>
+          <line x1="25" y1="38" x2="180" y2="38" stroke="${cB}" stroke-width="3" stroke-dasharray="6 3"/>
+          <circle cx="25" cy="18" r="6" fill="${cA}"/><text x="8" y="22" fill="#e2e8f0" font-size="11" font-weight="bold">A</text>
+          <circle cx="25" cy="38" r="6" fill="${cB}"/><text x="8" y="42" fill="#e2e8f0" font-size="11" font-weight="bold">B</text>
+          <rect x="180" y="10" width="90" height="36" rx="10" fill="#0f172a" stroke="#38bdf8" stroke-width="2"/>
+          <text x="225" y="32" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="bold">LOGIC CPU</text>
+          <line x1="270" y1="28" x2="335" y2="28" stroke="${(A || B) ? "#34d399" : "#f43f5e"}" stroke-width="3"/>
+          <circle cx="335" cy="28" r="7" fill="${(A && B) ? "#34d399" : (A || B) ? "#fbbf24" : "#f43f5e"}"/>
+        </svg>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center" dir="ltr">${gates.map(r => `<div class="bg-black/40 border ${r[1] ? "border-emerald-400/60" : "border-rose-500/40"} rounded-2xl p-3 space-y-1"><div class="text-xs text-slate-300 font-bold">${r[0]}</div><div class="inline-flex items-center gap-1.5 text-base font-black ${r[1] ? "text-emerald-400" : "text-rose-400"}"><span class="w-2.5 h-2.5 rounded-full ${r[1] ? "bg-emerald-400 shadow-[0_0_8px_#34d399]" : "bg-rose-500"}"></span>${r[1]}</div><div class="text-[10px] text-slate-400 font-bold" dir="rtl">${r[2]}</div></div>`).join("")}</div>
+      </div>`;
       el.querySelector("#ta").onclick = () => { A = !A; playTone("click"); draw(); };
       el.querySelector("#tb").onclick = () => { B = !B; playTone("click"); draw(); };
     };
@@ -2652,8 +2764,38 @@ function mountLab(el, type) {
       ["4. البروتوكول", "مجموعة القواعد التي تنظم الاتصال وتضمن تفاهم الأجهزة (مثل HTTP)."],
       ["5. المُستلم", "الجهاز الذي يستقبل الرسالة في النهاية."]
     ];
-    el.innerHTML = `<div class="bento-tile p-5 space-y-3 border-r-4 border-r-orange-500"><h3 class="font-black text-base flex items-center gap-2"><i data-lucide="radio" class="w-5 h-5 text-orange-500"></i><span>مكونات نظام الاتصال الخمسة (اضغط على أي مكون)</span></h3><div class="flex flex-wrap items-center justify-center gap-2 text-xs font-black">${nodes.map((n, i) => `<button class="comm-node px-3.5 py-2 rounded-full bg-orange-50 dark:bg-orange-950/40 border border-orange-300 dark:border-orange-700 hover:bg-orange-100 transition" data-cd="${esc(n[1])}">${n[0]}</button>${i < nodes.length - 1 ? `<span class="text-orange-500 font-black">←</span>` : ""}`).join("")}</div><div class="comm-out p-3 rounded-xl bg-[var(--bg)] border border-[var(--line)] text-xs font-bold text-center">اضغط على أي مرحلة في المسار لمعرفة وظيفتها</div></div>`;
-    el.querySelectorAll(".comm-node").forEach(b => b.onclick = () => { playTone("click"); el.querySelector(".comm-out").textContent = b.dataset.cd; });
+    let step = -1, simTimer = null;
+    const draw = () => {
+      el.innerHTML = `<div class="bento-tile p-5 space-y-3 border-r-4 border-r-orange-500">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="font-black text-base flex items-center gap-2"><i data-lucide="radio" class="w-5 h-5 text-orange-500"></i><span>مكونات نظام الاتصال الخمسة</span></h3>
+          <button id="comm-send-btn" class="keycap px-3.5 py-1.5 rounded-xl bg-orange-500 text-white text-xs font-black">أرسل رسالة تجريبية ✉️</button>
+        </div>
+        <div class="flex flex-wrap items-center justify-center gap-2 text-xs font-black">${nodes.map((n, i) => `<button class="comm-node px-3.5 py-2 rounded-full border transition ${step === i ? "bg-orange-500 text-white border-orange-600 scale-105 shadow-md" : "bg-orange-50 dark:bg-orange-950/40 border-orange-300 dark:border-orange-700 hover:bg-orange-100"}" data-idx="${i}" data-cd="${esc(n[1])}">${n[0]}</button>${i < nodes.length - 1 ? `<span class="text-orange-500 font-black">←</span>` : ""}`).join("")}</div>
+        <div class="comm-out p-3 rounded-xl bg-[var(--bg)] border border-[var(--line)] text-xs font-bold text-center">${step >= 0 ? `${nodes[step][0]}: ${nodes[step][1]}` : "اضغط على أي مرحلة أو اضغط «أرسل رسالة تجريبية» لتتبع المسار"}</div>
+      </div>`;
+      el.querySelectorAll(".comm-node").forEach(b => b.onclick = () => {
+        if (simTimer) { clearInterval(simTimer); simTimer = null; }
+        step = Number(b.dataset.idx); playTone("click"); draw();
+      });
+      el.querySelector("#comm-send-btn").onclick = () => {
+        if (simTimer) clearInterval(simTimer);
+        step = 0; playTone("click"); draw();
+        simTimer = setInterval(() => {
+          step++;
+          if (step >= nodes.length) {
+            clearInterval(simTimer); simTimer = null; step = nodes.length - 1;
+            playTone("correct");
+            draw();
+            const out = el.querySelector(".comm-out");
+            if (out) out.textContent = "تم استلام الرسالة بنجاح عبر المراحل الخمس! ✓";
+            return;
+          }
+          playTone("click"); draw();
+        }, 650);
+      };
+    };
+    draw();
   } else if (type === "scratch_lab") {
     const SCENARIOS = {
       pass: {
@@ -2706,17 +2848,36 @@ function mountLab(el, type) {
           if (v === "" || Number.isNaN(n) || n < 1 || n > 6) return { ok: false, msg: "اختر عدداً بين 1 و 6!" };
           return { ok: true, msg: Array.from({ length: n }, (_, i) => `${i + 1}. أحب الحاسوب!`).join(" • ") };
         }
+      },
+      compare: {
+        title: "حساب الفرق أو الجمع (إذا A > 10 اطرح، وإلا اجمع)",
+        ask: "أدخل قيمة A (مقارنةً بالعدد B = 10):",
+        def: 14,
+        blocks: [
+          { color: "bg-amber-500", text: "عند نقر العلم الأخضر 🚩" },
+          { color: "bg-sky-500", text: "اجعل (B) = 10" },
+          { color: "bg-orange-500", text: "إذا <(A) > (B)> إذن" },
+          { color: "bg-purple-600 mr-5", text: "قل (A - B)" },
+          { color: "bg-orange-500", text: "وإلا" },
+          { color: "bg-purple-600 mr-5", text: "قل (A + B)" }
+        ],
+        run: (v) => {
+          const a = Number(v);
+          if (v === "" || Number.isNaN(a)) return { ok: false, msg: "أدخل رقماً صحيحاً لقيمة A!" };
+          return a > 10 ? { ok: true, msg: `بما أن ${a} > 10 ← الفرق (${a} - 10) = ${a - 10}` } : { ok: true, msg: `بما أن ${a} ≤ 10 ← الجمع (${a} + 10) = ${a + 10}` };
+        }
       }
     };
     let curKey = "pass";
     const draw = () => {
       const sc = SCENARIOS[curKey];
+      const tabLabels = { pass: "النجاح", age: "العمر", repeat: "التكرار", compare: "الفرق والجمع" };
       el.innerHTML = `
         <div class="bento-tile p-5 space-y-4 border-r-4 border-r-orange-500">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h3 class="font-black text-base flex items-center gap-2"><span class="w-7 h-7 rounded-lg bg-orange-500 text-white flex items-center justify-center font-black text-xs">S</span><span>مختبر سكراتش التفاعلي (Scratch)</span></h3>
-            <div class="flex gap-1">
-              ${Object.entries(SCENARIOS).map(([k, s]) => `<button data-sc="${k}" class="px-2.5 py-1 rounded-lg text-[11px] font-black ${curKey === k ? "bg-orange-500 text-white" : "bg-[var(--bg)] border border-[var(--line)]"}">${k === "pass" ? "النجاح" : k === "age" ? "العمر" : "التكرار"}</button>`).join("")}
+            <div class="flex flex-wrap gap-1">
+              ${Object.entries(SCENARIOS).map(([k]) => `<button data-sc="${k}" class="px-2.5 py-1 rounded-lg text-[11px] font-black ${curKey === k ? "bg-orange-500 text-white" : "bg-[var(--bg)] border border-[var(--line)]"}">${tabLabels[k]}</button>`).join("")}
             </div>
           </div>
           <div class="text-xs font-extrabold text-[var(--muted)]">${sc.title}</div>
@@ -2725,7 +2886,8 @@ function mountLab(el, type) {
               ${sc.blocks.map(b => `<div class="${b.color} px-3 py-2 rounded-xl shadow-sm">${b.text}</div>`).join("")}
             </div>
             <div class="p-4 rounded-2xl bg-slate-900 text-white space-y-3 text-center">
-              <div class="text-3xl" id="sc-cat">🐱</div>
+              <div id="sc-bubble" class="inline-block px-3 py-1 rounded-2xl bg-white text-slate-900 text-[11px] font-black shadow">جاهز للتشغيل!</div>
+              <div class="text-4xl transition-transform duration-300" id="sc-cat">🐱</div>
               <div class="flex items-center gap-2">
                 <input id="sc-inp" type="number" value="${sc.def}" class="w-full p-2 rounded-xl bg-white/10 border border-white/20 text-center text-sm font-black text-white">
                 <button id="sc-run" class="keycap shrink-0 px-3.5 py-2 rounded-xl bg-emerald-500 text-slate-950 text-xs font-black">تشغيل 🚩</button>
@@ -2739,8 +2901,12 @@ function mountLab(el, type) {
       el.querySelector("#sc-run").onclick = () => {
         const res = sc.run(el.querySelector("#sc-inp").value);
         const out = el.querySelector("#sc-out");
+        const cat = el.querySelector("#sc-cat");
+        const bub = el.querySelector("#sc-bubble");
         out.textContent = res.msg;
         out.className = `p-2.5 rounded-xl text-xs font-bold min-h-[38px] flex items-center justify-center ${res.ok ? "bg-emerald-500/25 text-emerald-200" : "bg-rose-500/30 text-rose-200"}`;
+        if (bub) bub.textContent = res.msg;
+        if (cat) { cat.style.transform = "scale(1.22) translateY(-4px)"; setTimeout(() => { cat.style.transform = ""; }, 260); }
         playTone(res.ok ? "correct" : "wrong");
       };
     };
@@ -2799,8 +2965,9 @@ function mountLab(el, type) {
     draw();
   } else if (type === "search_eval_lab") {
     const SAMPLES = [
-      { name: "وزارة التربية العراقية (moedu.gov.iq)", score: "موثوق جداً (مصدر رسمي .gov.iq)", criteria: ["الجهة المسؤولة: رسمية حكومية ✓", "الدقة والموضوعية: عالية وموثقة ✓", "الحداثة: محدّث باستمرار ✓"], ok: true },
-      { name: "مدونة مجهولة بدون تاريخ أو مراجع", score: "غير موثوق (يفتقر للدقة والحداثة)", criteria: ["الجهة المسؤولة: مجهولة ✗", "الدقة: لا توجد مصادر ✗", "الحداثة: تاريخ النشر مفقود ✗"], ok: false }
+      { name: "وزارة التربية العراقية (moedu.gov.iq)", score: "موثوق جداً (مصدر رسمي .gov.iq)", criteria: ["المسؤولية: جهة حكومية رسمية ✓", "الدقة والموضوعية: عالية وموثقة ✓", "الحداثة: محدّث باستمرار ✓"], ok: true },
+      { name: "جامعة بغداد (uobaghdad.edu.iq)", score: "موثوق أكاديمياً (نطاق جامعي .edu.iq)", criteria: ["المسؤولية: مؤسسة تعليمية معتمدة ✓", "المحتوى: أبحاث ومصادر علمية ✓", "الموضوعية: خالٍ من التحيّز ✓"], ok: true },
+      { name: "مدونة مجهولة بدون تاريخ أو مراجع", score: "غير موثوق (يفتقر للدقة والحداثة)", criteria: ["المسؤولية: مجهولة ✗", "الدقة: لا توجد مصادر ✗", "الحداثة: تاريخ النشر مفقود ✗"], ok: false }
     ];
     let idx = 0;
     const draw = () => {
@@ -2809,18 +2976,34 @@ function mountLab(el, type) {
         <div class="bento-tile p-5 space-y-3 border-r-4 border-r-teal-500">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h3 class="font-black text-base flex items-center gap-2"><i data-lucide="shield-check" class="w-5 h-5 text-teal-600"></i><span>مختبر تقييم مصداقية المواقع</span></h3>
-            <div class="flex gap-1">
-              <button data-se="0" class="px-2.5 py-1 rounded-lg text-[11px] font-black ${idx === 0 ? "bg-teal-600 text-white" : "bg-[var(--bg)] border border-[var(--line)]"}">موقع رسمي</button>
-              <button data-se="1" class="px-2.5 py-1 rounded-lg text-[11px] font-black ${idx === 1 ? "bg-rose-600 text-white" : "bg-[var(--bg)] border border-[var(--line)]"}">مدونة مجهولة</button>
+            <div class="flex flex-wrap gap-1">
+              <button data-se="0" class="px-2.5 py-1 rounded-lg text-[11px] font-black ${idx === 0 ? "bg-teal-600 text-white" : "bg-[var(--bg)] border border-[var(--line)]"}">حكومي</button>
+              <button data-se="1" class="px-2.5 py-1 rounded-lg text-[11px] font-black ${idx === 1 ? "bg-sky-600 text-white" : "bg-[var(--bg)] border border-[var(--line)]"}">جامعي</button>
+              <button data-se="2" class="px-2.5 py-1 rounded-lg text-[11px] font-black ${idx === 2 ? "bg-rose-600 text-white" : "bg-[var(--bg)] border border-[var(--line)]"}">مدونة مجهولة</button>
             </div>
           </div>
           <div class="p-3.5 rounded-2xl ${s.ok ? "bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300" : "bg-rose-50 dark:bg-rose-950/40 border border-rose-300"} space-y-1.5">
             <div class="font-black text-xs">${s.name} — <span class="${s.ok ? "text-emerald-700 dark:text-emerald-300" : "text-rose-700 dark:text-rose-300"}">${s.score}</span></div>
             <div class="space-y-1 text-xs font-bold">${s.criteria.map(c => `<div>• ${c}</div>`).join("")}</div>
           </div>
+          <div class="flex items-center gap-2 pt-1">
+            <input id="se-url-inp" type="text" placeholder="افحص نطاقاً (مثل: example.gov.iq أو site.com)" class="flex-1 p-2 rounded-xl border border-[var(--line)] bg-[var(--bg)] text-xs font-bold" dir="ltr">
+            <button id="se-check-btn" class="px-3 py-2 rounded-xl bg-teal-600 text-white text-xs font-black shrink-0">فحص</button>
+          </div>
+          <div id="se-custom-out" class="hidden p-2.5 rounded-xl bg-[var(--bg)] border border-[var(--line)] text-xs font-bold"></div>
         </div>
       `;
       el.querySelectorAll("[data-se]").forEach(b => b.onclick = () => { idx = Number(b.dataset.se); playTone("click"); draw(); });
+      el.querySelector("#se-check-btn").onclick = () => {
+        const val = (el.querySelector("#se-url-inp").value || "").trim().toLowerCase();
+        const out = el.querySelector("#se-custom-out");
+        if (!val) return;
+        out.classList.remove("hidden");
+        if (val.includes(".gov")) { out.textContent = "نطاق حكومي (.gov): درجة موثوقية عالية جداً كمصدر رسمي ✓"; playTone("correct"); }
+        else if (val.includes(".edu")) { out.textContent = "نطاق تعليمي/أكاديمي (.edu): موثوق للدراسة والأبحاث ✓"; playTone("correct"); }
+        else if (val.includes(".org")) { out.textContent = "نطاق منظمة (.org): يُفضّل التحقق من الجهة المسؤولة وتاريخ النشر."; playTone("click"); }
+        else { out.textContent = "نطاق عام (.com/.net أو غيره): تأكد من المعايير الخمسة (المسؤولية، الدقة، الموضوعية، المحتوى، الحداثة)."; playTone("click"); }
+      };
     };
     draw();
   }
@@ -3742,7 +3925,8 @@ renderAll();
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
   import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-  import { getFirestore, doc, setDoc, getDocs, collection, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+  import { getFirestore, doc, getDoc, setDoc, getDocs, collection, serverTimestamp, increment } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+  import { getAnalytics, isSupported } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-analytics.js";
 
   const firebaseConfig = {
     apiKey: "AIzaSyAsrEtrNEfkiVexUj93OR-ltkKoOzJTqYo",
@@ -3758,6 +3942,32 @@ renderAll();
     const app = initializeApp(firebaseConfig);
     const auth = getAuth(app);
     const db = getFirestore(app);
+    isSupported().then((ok) => { if (ok) getAnalytics(app); }).catch(() => {});
+
+    (async () => {
+      try {
+        if (sessionStorage.getItem("iraq_cs_visit_counted")) return;
+        sessionStorage.setItem("iraq_cs_visit_counted", "1");
+        const isNewDevice = !localStorage.getItem("iraq_cs_device_counted");
+        if (isNewDevice) localStorage.setItem("iraq_cs_device_counted", "1");
+        await setDoc(doc(db, "stats", "visitors"), {
+          totalVisits: increment(1),
+          uniqueDevices: increment(isNewDevice ? 1 : 0),
+          lastVisitAt: serverTimestamp()
+        }, { merge: true });
+      } catch (_) {}
+    })();
+
+    window.__fbFetchVisitStats = async () => {
+      try {
+        const snap = await getDoc(doc(db, "stats", "visitors"));
+        if (!snap.exists()) return { ok: true, totalVisits: 0, uniqueDevices: 0 };
+        const d = snap.data() || {};
+        return { ok: true, totalVisits: Number(d.totalVisits) || 0, uniqueDevices: Number(d.uniqueDevices) || 0 };
+      } catch (_) {
+        return { ok: false };
+      }
+    };
     auth.useDeviceLanguage();
     const provider = new GoogleAuthProvider();
 
@@ -3766,13 +3976,13 @@ renderAll();
       if (!user) return;
       try {
         const s = typeof state !== "undefined" ? state : {};
-        const xp = Number(s.xp) || 0;
+        const xp = Math.max(0, Math.min(1000000, Math.floor(Number(s.xp) || 0)));
         const lvlName = typeof getLevel === "function" ? getLevel(xp).name : "";
         await setDoc(doc(db, "students", user.uid), {
           uid: user.uid,
-          name: user.displayName || s.studentName || "طالب",
-          email: user.email || "",
-          photoURL: user.photoURL || "",
+          name: String(user.displayName || s.studentName || "طالب").slice(0, 80),
+          email: String(user.email || "").slice(0, 120),
+          photoURL: typeof safePhotoUrl === "function" ? safePhotoUrl(user.photoURL) : "",
           xp,
           levelName: lvlName,
           completedCount: Array.isArray(s.completedLessons) ? s.completedLessons.length : 0,
